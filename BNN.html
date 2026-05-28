@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Red Booleana Multicapa (FUNCIONANDO)</title>
+</head>
+<body>
+<h3>Entradas → Salidas (true/false)</h3>
+
+<div>00 → <input id="o00_0"> <input id="o00_1"></div>
+<div>01 → <input id="o01_0"> <input id="o01_1"></div>
+<div>10 → <input id="o10_0"> <input id="o10_1"></div>
+<div>11 → <input id="o11_0"> <input id="o11_1"></div>
+
+<div id="info"></div>
+
+<script>
+// ---------- MLP SIMPLE (PESOS REALES, INTERFAZ BOOLEANA) ----------
+
+function randn(){
+    return (Math.random()*2 - 1) * 0.5;
+}
+
+class MLP {
+    constructor(nIn, nHidden, nOut, lr=0.3){
+        this.lr = lr;
+
+        this.w1 = Array.from({length: nHidden}, () =>
+            Array.from({length: nIn}, () => randn())
+        );
+        this.b1 = Array.from({length: nHidden}, () => randn());
+
+        this.w2 = Array.from({length: nOut}, () =>
+            Array.from({length: nHidden}, () => randn())
+        );
+        this.b2 = Array.from({length: nOut}, () => randn());
+    }
+
+    sigmoid(x){ return 1/(1+Math.exp(-x)); }
+    dsigmoid(y){ return y*(1-y); }
+
+    forward(x){
+        const h = this.w1.map((wRow, j) => {
+            let s = this.b1[j];
+            for(let i=0;i<x.length;i++) s += wRow[i]*x[i];
+            return this.sigmoid(s);
+        });
+
+        const o = this.w2.map((wRow, k) => {
+            let s = this.b2[k];
+            for(let j=0;j<h.length;j++) s += wRow[j]*h[j];
+            return this.sigmoid(s);
+        });
+
+        return {h, o};
+    }
+
+    train(x, target){
+        const {h, o} = this.forward(x);
+
+        const errO = o.map((y, k) => target[k] - y);
+        const deltaO = errO.map((e, k) => e * this.dsigmoid(o[k]));
+
+        const errH = this.w2[0].map((_, j) =>
+            this.w2.reduce((acc, wRow, k) => acc + wRow[j]*deltaO[k], 0)
+        );
+        const deltaH = errH.map((e, j) => e * this.dsigmoid(h[j]));
+
+        for(let k=0;k<this.w2.length;k++){
+            for(let j=0;j<this.w2[0].length;j++){
+                this.w2[k][j] += this.lr * deltaO[k] * h[j];
+            }
+            this.b2[k] += this.lr * deltaO[k];
+        }
+
+        for(let j=0;j<this.w1.length;j++){
+            for(let i=0;i<this.w1[0].length;i++){
+                this.w1[j][i] += this.lr * deltaH[j] * x[i];
+            }
+            this.b1[j] += this.lr * deltaH[j];
+        }
+
+        return errO.reduce((a,e)=>a+Math.abs(e),0);
+    }
+
+    predictBool(xBool){
+        const x = xBool.map(v => v ? 1 : 0);
+        const {o} = this.forward(x);
+        return o.map(v => v > 0.5);
+    }
+}
+
+// ---------- CONFIG: AQUÍ PONES LA TABLA QUE QUIERES ----------
+
+// Ejemplo: XNOR en la segunda salida, primera siempre false
+const dataset = [
+    {x:[false,false], y:[false,false]},
+    {x:[false,true ], y:[false,true]},
+    {x:[true ,false], y:[false,true]},
+    {x:[true ,true ], y:[false,false]}
+];
+
+const net = new MLP(2, 4, 2, 2, 2,2,2,2,2, 0.5);
+
+// ---------- UI ----------
+
+const o00_0 = document.getElementById("o00_0");
+const o00_1 = document.getElementById("o00_1");
+const o01_0 = document.getElementById("o01_0");
+const o01_1 = document.getElementById("o01_1");
+const o10_0 = document.getElementById("o10_0");
+const o10_1 = document.getElementById("o10_1");
+const o11_0 = document.getElementById("o11_0");
+const o11_1 = document.getElementById("o11_1");
+const info  = document.getElementById("info");
+
+function loop(){
+    let errAcum = 0;
+    for(let i=0;i<200;i++){
+        const d = dataset[Math.floor(Math.random()*dataset.length)];
+        const x = d.x.map(v => v ? 1 : 0);
+        const y = d.y.map(v => v ? 1 : 0);
+        errAcum += net.train(x, y);
+    }
+
+    const p00 = net.predictBool([false,false]);
+    const p01 = net.predictBool([false,true ]);
+    const p10 = net.predictBool([true ,false]);
+    const p11 = net.predictBool([true ,true ]);
+
+    o00_0.value = p00[0]; o00_1.value = p00[1];
+    o01_0.value = p01[0]; o01_1.value = p01[1];
+    o10_0.value = p10[0]; o10_1.value = p10[1];
+    o11_0.value = p11[0]; o11_1.value = p11[1];
+
+    info.textContent = "Error medio aprox: " + (errAcum/200).toFixed(4);
+
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
